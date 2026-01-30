@@ -8,7 +8,7 @@
         <label for="equation">Function</label>
         <input type="text" name="function"
                placeholder="Equation" class="form-control"
-               value="{{ request.form['function'] }}"></input>
+               value="{{ function_input|default('', true)|e }}"></input>
         <small>Please enter a function in the format y=f(x)</small>
     </div>
     <div class="form-group">
@@ -16,5 +16,94 @@
     </div>
 </form>
 
-<canvas id="chart" style="width:100%;max-width:700px"></canvas>
+<canvas id="chart" style="width:100%;max-width:900px"></canvas>
+<div id="graph-config" data-expression="{{ function_expr|default('', true)|e }}" style="display:none"></div>
+
+<!-- Plotting is client-side. The server only validates/sanitises the submitted expression. -->
+<script src="https://cdn.jsdelivr.net/npm/mathjs@12.4.2/lib/browser/math.js"
+></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"
+></script>
+<script>
+  // Read the server-validated expression from a data attribute to avoid template-in-JS issues.
+  const graphConfigEl = document.getElementById('graph-config');
+  const expressionFromServer = (graphConfigEl && graphConfigEl.dataset.expression) ? graphConfigEl.dataset.expression : '';
+
+  const ALLOWED_IDENTIFIERS = new Set([
+    'x', 'y', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'sqrt', 'abs', 'log', 'exp', 'pi', 'e'
+  ]);
+
+  function validateExpression(expr) {
+    // Defence-in-depth: validate again on the client before parsing.
+    if (typeof expr !== 'string' || expr.length === 0 || expr.length > 200) return false;
+    if (!/^[0-9A-Za-z+\-*/^().,\s]*$/.test(expr)) return false;
+
+    const identifiers = expr.match(/[A-Za-z]+/g) || [];
+    for (const id of identifiers) {
+      if (!ALLOWED_IDENTIFIERS.has(id.toLowerCase())) return false;
+    }
+    if (/\^\d{3,}/.test(expr.replace(/\s+/g, ''))) return false;
+    return true;
+  }
+
+  function samplePoints(expr) {
+    // Compile once, then evaluate for a set of x values.
+    const compiled = math.compile(expr);
+    const xValues = [];
+    const yValues = [];
+
+    for (let x = -10; x <= 10.000001; x += 0.1) {
+      const xRounded = Math.round(x * 10) / 10;
+      xValues.push(xRounded);
+
+      try {
+        const y = compiled.evaluate({ x: xRounded });
+        const yNumber = typeof y === 'number' ? y : (y && typeof y.re === 'number' ? y.re : NaN);
+        yValues.push(Number.isFinite(yNumber) ? yNumber : null);
+      } catch (_) {
+        yValues.push(null);
+      }
+    }
+
+    return { xValues, yValues };
+  }
+
+  function renderChart(expr) {
+    if (!validateExpression(expr)) return;
+
+    const { xValues, yValues } = samplePoints(expr);
+    const ctx = document.getElementById('chart');
+    if (!ctx) return;
+
+    new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: xValues,
+        datasets: [{
+          label: `y = ${expr}`,
+          data: yValues,
+          borderColor: 'rgba(54, 162, 235, 1)',
+          backgroundColor: 'rgba(54, 162, 235, 0.15)',
+          borderWidth: 2,
+          pointRadius: 0,
+          spanGaps: false,
+          tension: 0.05
+        }]
+      },
+      options: {
+        responsive: true,
+        animation: false,
+        parsing: false,
+        scales: {
+          x: { title: { display: true, text: 'x' } },
+          y: { title: { display: true, text: 'y' } }
+        }
+      }
+    });
+  }
+
+  if (expressionFromServer) {
+    renderChart(expressionFromServer);
+  }
+</script>
 {% endblock %}

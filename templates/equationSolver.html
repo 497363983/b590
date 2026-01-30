@@ -1,0 +1,25 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<h1>{% block title %} Create a New Post {% endblock %}</h1>
+
+<form method="post">
+    <div class="form-group">
+        <label for="equation">Equation</label>
+        <input type="text" name="equation"
+               placeholder="Equation" class="form-control"
+               value="{{ request.form['equation'] }}"></input>
+    </div>
+
+    <div class="form-group">
+        <label for="variable">Variable to solve for</label>
+        <textarea name="variable" placeholder="Variable to solve for"
+                  class="form-control">{{ request.form['variable'] }}</textarea>
+    </div>
+    <div class="form-group">
+        <button type="submit" class="btn btn-primary">Submit</button>
+    </div>
+</form>
+
+<p>The answer is ... {{ answer }}</p>
+{% endblock %}
